@@ -1,6 +1,7 @@
 import {
   isRouteErrorResponse,
   Links,
+  Link,
   Meta,
   Outlet,
   Scripts,
@@ -46,30 +47,64 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = "Oops!";
-  let details = "An unexpected error occurred.";
+  const isRouteError = isRouteErrorResponse(error);
+  const status = isRouteError ? error.status : 500;
+  const isNotFound = status === 404;
+
+  let message = isNotFound ? "Page not found" : "Something went wrong";
+  let details = isNotFound
+    ? "The page you are looking for doesn’t exist or was moved."
+    : "We couldn’t load this page. Please try again.";
   let stack: string | undefined;
 
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? "404" : "Error";
-    details =
-      error.status === 404
-        ? "The requested page could not be found."
-        : error.statusText || details;
+  if (isRouteError) {
+    if (!isNotFound) {
+      details = error.statusText || details;
+    }
   } else if (import.meta.env.DEV && error && error instanceof Error) {
     details = error.message;
     stack = error.stack;
   }
 
   return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
+    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 text-slate-900 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-100">
+      <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-6 py-16 text-center">
+        <div className="motion-safe:animate-fade-in-up inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/70 px-4 py-1 text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500 shadow-sm backdrop-blur dark:border-slate-800/80 dark:bg-slate-900/70 dark:text-slate-400">
+          <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400/80 dark:bg-emerald-300/80" />
+          Error {status}
+        </div>
+        <h1 className="motion-safe:animate-fade-in-up-delay mt-6 text-5xl font-black tracking-tight sm:text-6xl">
+          {message}
+        </h1>
+        <p className="motion-safe:animate-fade-in-up-delay-2 mt-4 max-w-xl text-base text-slate-600 sm:text-lg dark:text-slate-300">
+          {details}
+        </p>
+        <div className="motion-safe:animate-fade-in-up-delay-2 mt-8 flex flex-col items-center gap-3 sm:flex-row">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-slate-900/20 transition hover:-translate-y-0.5 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+          >
+            Back to home
+          </Link>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center justify-center rounded-full border border-slate-300/80 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-white/70 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800/70"
+          >
+            Try again
+          </button>
+        </div>
+        {stack && (
+          <details className="motion-safe:animate-fade-in-up-delay-2 mt-10 w-full max-w-2xl rounded-2xl border border-slate-200/80 bg-white/70 p-5 text-left text-sm text-slate-600 shadow-sm dark:border-slate-800/80 dark:bg-slate-900/70 dark:text-slate-300">
+            <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
+              Debug details
+            </summary>
+            <pre className="mt-4 overflow-x-auto whitespace-pre-wrap rounded-xl bg-slate-950/95 p-4 text-xs text-slate-100">
+              <code>{stack}</code>
+            </pre>
+          </details>
+        )}
+      </div>
     </main>
   );
 }
