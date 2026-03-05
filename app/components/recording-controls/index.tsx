@@ -16,8 +16,10 @@ export function RecordingControls() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
       <button
-        className={`px-4 py-2 text-white rounded ${
-          recording ? "bg-red-500" : "bg-green-500"
+        className={`rounded px-4 py-2 font-semibold ${
+          recording
+            ? "bg-red-700 text-white hover:bg-red-600"
+            : "bg-green-700 text-white hover:bg-green-600"
         }`}
         onClick={recording ? stopRecording : startRecording}
         disabled={loading}
@@ -29,8 +31,10 @@ export function RecordingControls() {
             : "Start Recording"}
       </button>
       <button
-        className={`px-4 py-2 text-white rounded ${
-          paused ? "bg-blue-500" : "bg-yellow-500"
+        className={`rounded px-4 py-2 font-semibold ${
+          paused
+            ? "bg-blue-700 text-white hover:bg-blue-600"
+            : "bg-amber-400 text-slate-900 hover:bg-amber-300"
         }`}
         onClick={paused ? resumeRecording : pauseRecording}
         disabled={!recording || loading}
@@ -38,7 +42,7 @@ export function RecordingControls() {
         {paused ? "Resume" : "Pause"}
       </button>
       <button
-        className="px-4 py-2 text-white rounded bg-blue-600 transition hover:bg-blue-500 disabled:opacity-60"
+        className="rounded bg-blue-700 px-4 py-2 font-semibold text-white transition hover:bg-blue-600 disabled:opacity-60"
         onClick={switchScreen}
         disabled={!recording || loading || switchingScreen}
       >

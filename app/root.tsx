@@ -4,6 +4,7 @@ import {
   Link,
   Meta,
   Outlet,
+  redirect,
   Scripts,
   ScrollRestoration,
 } from "react-router";
@@ -11,18 +12,32 @@ import {
 import type { Route } from "./+types/root";
 import "./app.css";
 
-export const links: Route.LinksFunction = () => [
-  { rel: "preconnect", href: "https://fonts.googleapis.com" },
-  {
-    rel: "preconnect",
-    href: "https://fonts.gstatic.com",
-    crossOrigin: "anonymous",
-  },
-  {
-    rel: "stylesheet",
-    href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
-  },
-];
+export const links: Route.LinksFunction = () => [];
+
+export function loader({ request }: Route.LoaderArgs) {
+  if (process.env.NODE_ENV !== "production") {
+    return null;
+  }
+
+  const url = new URL(request.url);
+  const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
+  if (localHosts.has(url.hostname)) {
+    return null;
+  }
+
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  const protocol = forwardedProto ?? url.protocol.replace(":", "");
+
+  if (protocol === "http") {
+    url.protocol = "https:";
+    return redirect(url.toString(), 301);
+  }
+
+  return null;
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
