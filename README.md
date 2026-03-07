@@ -42,6 +42,31 @@ Create a production build:
 yarn run build
 ```
 
+## E2E Tests (Cypress + BDD)
+
+This project is configured with:
+
+- Cypress `15.11.0`
+- `@badeball/cypress-cucumber-preprocessor` (Gherkin `.feature`)
+
+Run the app first on `http://localhost:3000`, then execute Cypress:
+
+```bash
+# terminal 1
+yarn run dev --port 3000
+
+# terminal 2
+yarn run cy:open
+# or
+yarn run cy:run
+```
+
+BDD features live in:
+
+```bash
+cypress/e2e/**/*.feature
+```
+
 ## Deployment
 
 ### Docker Deployment

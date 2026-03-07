@@ -22,14 +22,35 @@ type PipPosition = {
   y: number;
 };
 
+type MicrophoneOption = {
+  deviceId: string;
+  label: string;
+};
+
+type RecordingResolution = "720p" | "1080p";
+type RecordingFps = 30 | 60;
+type RecordingBitrate = 2500000 | 5000000 | 8000000;
+
 type RecorderGroup = {
   recording: boolean;
   paused: boolean;
   loading: boolean;
+  previewLoading: boolean;
   switchingScreen: boolean;
+  resolution: RecordingResolution;
+  fps: RecordingFps;
+  bitrate: RecordingBitrate;
+  microphones: MicrophoneOption[];
+  selectedMicrophoneId: string;
   elapsedMs: number;
   bytesRecorded: number;
   recordings: RecordingItem[];
+  setResolution: (resolution: RecordingResolution) => void;
+  setFps: (fps: RecordingFps) => void;
+  setBitrate: (bitrate: RecordingBitrate) => void;
+  selectMicrophone: (deviceId: string) => Promise<void>;
+  deleteRecording: (recordingId: string) => void;
+  startPreview: () => Promise<void>;
   startRecording: () => Promise<void>;
   pauseRecording: () => void;
   resumeRecording: () => void;
@@ -69,6 +90,10 @@ type RecordingProviderProps = {
 
 export type {
   MediaGroup,
+  MicrophoneOption,
+  RecordingBitrate,
+  RecordingFps,
+  RecordingResolution,
   PipPosition,
   PreviewGroup,
   RecorderGroup,

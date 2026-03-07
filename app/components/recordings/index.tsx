@@ -2,26 +2,27 @@ import { useRecording } from "../../context/recording";
 
 export function Recordings() {
   const { recorder, utils } = useRecording();
-  const { recordings } = recorder;
+  const { recordings, deleteRecording } = recorder;
   const { formatTime, formatBytes } = utils;
+
   return (
     <>
       {recordings.length > 0 && (
-        <div className="mt-6 text-left max-w-3xl mx-auto">
-          <h3 className="text-lg font-semibold mb-3">Recordings</h3>
-          <div className="space-y-4">
+        <section className="rounded-3xl border border-blue-800/70 bg-blue-900/40 p-4 text-left shadow-lg shadow-black/15 sm:p-6">
+          <h3 className="mb-4 text-lg font-semibold sm:text-xl">Recordings</h3>
+          <div className="grid gap-4 lg:grid-cols-2">
             {recordings.map((recordingItem, index) => (
               <div
                 key={recordingItem.id}
-                className="rounded border border-black/10 p-3 bg-white/70"
+                className="rounded-2xl border border-white/20 bg-white/85 p-3 text-slate-900 shadow-sm"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm mb-2">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-medium">Recording {index + 1}</span>
-                  <span className="text-xs text-black/60">
+                  <span className="text-xs text-slate-600">
                     {new Date(recordingItem.createdAt).toLocaleString()}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-black/70 mb-2">
+                <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-slate-700">
                   <span>Duration: {formatTime(recordingItem.durationMs)}</span>
                   <span>Size: {formatBytes(recordingItem.size)}</span>
                   <span>
@@ -38,21 +39,28 @@ export function Recordings() {
                 <video
                   src={recordingItem.url}
                   controls
-                  className="w-full rounded bg-black"
+                  className="w-full rounded-xl bg-black"
                 />
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a
                     href={recordingItem.url}
                     download={`recording-${index + 1}.webm`}
-                    className="px-3 py-1.5 bg-blue-500 text-white rounded text-sm"
+                    className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white transition hover:bg-blue-500"
                   >
                     Download
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => deleteRecording(recordingItem.id)}
+                    className="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white transition hover:bg-red-500"
+                  >
+                    Excluir
+                  </button>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </>
   );

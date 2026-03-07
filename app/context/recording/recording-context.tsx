@@ -6,7 +6,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type {
+  MicrophoneOption,
   PipPosition,
+  RecordingBitrate,
+  RecordingFps,
+  RecordingResolution,
   RecordingContextValue,
   RecordingItem,
   RecordingProviderProps,
@@ -19,7 +23,15 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
   const [recording, setRecording] = useState<boolean>(false);
   const [paused, setPaused] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [switchingScreen, setSwitchingScreen] = useState<boolean>(false);
+  const [resolution, setResolution] = useState<RecordingResolution>("1080p");
+  const [fps, setFps] = useState<RecordingFps>(30);
+  const [bitrate, setBitrate] = useState<RecordingBitrate>(5000000);
+  const [microphones, setMicrophones] = useState<MicrophoneOption[]>([
+    { deviceId: "", label: "Padrão do sistema" },
+  ]);
+  const [selectedMicrophoneId, setSelectedMicrophoneId] = useState<string>("");
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [bytesRecorded, setBytesRecorded] = useState<number>(0);
   const [recordings, setRecordings] = useState<RecordingItem[]>([]);
@@ -34,6 +46,14 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
   const chunks = useRef<Blob[]>([]);
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const targetCanvasSizeRef = useRef<{ width: number; height: number } | null>(
+    null,
+  );
+  const recordingConfigRef = useRef<{
+    width: number;
+    height: number;
+    fps: RecordingFps;
+  } | null>(null);
   const drawLoopRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioDestinationRef =
@@ -99,6 +119,36 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     }
   };
 
+  const getResolutionDimensions = (
+    selectedResolution: RecordingResolution,
+  ): { width: number; height: number } => {
+    if (selectedResolution === "720p") {
+      return { width: 1280, height: 720 };
+    }
+    return { width: 1920, height: 1080 };
+  };
+
+  const updateVideoStatsFromStream = (screenStream: MediaStream): void => {
+    const screenTrack = screenStream.getVideoTracks()[0];
+    const settings = screenTrack?.getSettings();
+    setVideoStats({
+      width: settings?.width,
+      height: settings?.height,
+      fps: settings?.frameRate,
+    });
+  };
+
+  const releasePreviewStreams = (): void => {
+    screenStreamRef.current?.getTracks().forEach((track) => {
+      track.stop();
+    });
+    cameraStreamRef.current?.getTracks().forEach((track) => {
+      track.stop();
+    });
+    screenStreamRef.current = null;
+    cameraStreamRef.current = null;
+  };
+
   const syncPreviewMetrics = (): void => {
     const previewEl = previewRef.current;
     if (previewEl) {
@@ -133,19 +183,22 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
+      const targetCanvasSize = targetCanvasSizeRef.current;
+      if (
+        targetCanvasSize &&
+        (canvas.width !== targetCanvasSize.width ||
+          canvas.height !== targetCanvasSize.height)
+      ) {
+        canvas.width = targetCanvasSize.width;
+        canvas.height = targetCanvasSize.height;
+      }
+
       if (
         screenVideo &&
         screenVideo.readyState >= 2 &&
         screenVideo.videoWidth > 0 &&
         screenVideo.videoHeight > 0
       ) {
-        if (
-          canvas.width !== screenVideo.videoWidth ||
-          canvas.height !== screenVideo.videoHeight
-        ) {
-          canvas.width = screenVideo.videoWidth;
-          canvas.height = screenVideo.videoHeight;
-        }
         ctx.drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
       } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -271,10 +324,59 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     }
   };
 
+  const listAvailableMicrophones = async (): Promise<void> => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const audioInputs = devices.filter(
+        (device) => device.kind === "audioinput",
+      );
+      const seenDeviceIds = new Set<string>();
+      const options: MicrophoneOption[] = [
+        { deviceId: "", label: "Padrão do sistema" },
+      ];
+
+      audioInputs.forEach((device, index) => {
+        if (
+          !device.deviceId ||
+          device.deviceId === "default" ||
+          device.deviceId === "communications" ||
+          seenDeviceIds.has(device.deviceId)
+        ) {
+          return;
+        }
+
+        seenDeviceIds.add(device.deviceId);
+        options.push({
+          deviceId: device.deviceId,
+          label: device.label?.trim() || `Microfone ${index + 1}`,
+        });
+      });
+
+      setMicrophones(options);
+      setSelectedMicrophoneId((current) => {
+        if (options.some((mic) => mic.deviceId === current)) {
+          return current;
+        }
+        return "";
+      });
+    } catch (error) {
+      console.error("Error listing microphones:", error);
+    }
+  };
+
   const requestScreenStream = async (): Promise<MediaStream | null> => {
+    const outputSize = getResolutionDimensions(resolution);
+    const videoConstraints: MediaTrackConstraints = {
+      width: { ideal: outputSize.width },
+      height: { ideal: outputSize.height },
+      frameRate: { ideal: fps, max: fps },
+    };
+
     try {
       return await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+        video: videoConstraints,
         audio: true,
       });
     } catch (error) {
@@ -292,7 +394,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
+          video: videoConstraints,
           audio: false,
         });
         console.warn(
@@ -307,22 +409,63 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     }
   };
 
-  const requestCameraStream = async (): Promise<MediaStream | null> => {
+  const requestCameraStream = async (
+    microphoneId: string = selectedMicrophoneId,
+  ): Promise<MediaStream | null> => {
+    const videoConstraints: MediaTrackConstraints = {
+      width: 200,
+      height: 150,
+    };
+    const audioConstraints: MediaTrackConstraints = microphoneId
+      ? {
+          deviceId: { exact: microphoneId },
+          echoCancellation: true,
+          noiseSuppression: true,
+        }
+      : {
+          echoCancellation: true,
+          noiseSuppression: true,
+        };
+
     try {
-      return await navigator.mediaDevices.getUserMedia({
-        video: { width: 200, height: 150 },
-        audio: true,
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: audioConstraints,
       });
+      void listAvailableMicrophones();
+      return stream;
     } catch (error) {
+      if (microphoneId) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+            },
+          });
+          setSelectedMicrophoneId("");
+          console.warn(
+            "Selected microphone is unavailable. Falling back to default microphone.",
+            error,
+          );
+          void listAvailableMicrophones();
+          return stream;
+        } catch {
+          // Ignore and continue to video-only fallback.
+        }
+      }
+
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 200, height: 150 },
+          video: videoConstraints,
           audio: false,
         });
         console.warn(
           "Microphone permission/device unavailable. Continuing with camera video only.",
           error,
         );
+        void listAvailableMicrophones();
         return stream;
       } catch (fallbackError) {
         console.error("Error requesting camera permissions:", fallbackError);
@@ -331,10 +474,21 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     }
   };
 
-  const requestPermissions = async (): Promise<{
+  const ensurePreviewStreams = async (): Promise<{
     screenStream: MediaStream;
     cameraStream: MediaStream;
   } | null> => {
+    if (screenStreamRef.current && cameraStreamRef.current) {
+      setHasPreview(true);
+      updateVideoStatsFromStream(screenStreamRef.current);
+      return {
+        screenStream: screenStreamRef.current,
+        cameraStream: cameraStreamRef.current,
+      };
+    }
+
+    releasePreviewStreams();
+
     const screenStream = await requestScreenStream();
     if (!screenStream) return null;
 
@@ -349,14 +503,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     screenStreamRef.current = screenStream;
     cameraStreamRef.current = cameraStream;
     setHasPreview(true);
-
-    const screenTrack = screenStream.getVideoTracks()[0];
-    const settings = screenTrack?.getSettings();
-    setVideoStats({
-      width: settings?.width,
-      height: settings?.height,
-      fps: settings?.frameRate,
-    });
+    updateVideoStatsFromStream(screenStream);
 
     return { screenStream, cameraStream };
   };
@@ -386,6 +533,23 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
   useEffect(() => {
     pipPositionRef.current = pipPosition;
   }, [pipPosition]);
+
+  useEffect(() => {
+    void listAvailableMicrophones();
+
+    if (!navigator.mediaDevices?.addEventListener) return;
+    const handleDeviceChange = () => {
+      void listAvailableMicrophones();
+    };
+
+    navigator.mediaDevices.addEventListener("devicechange", handleDeviceChange);
+    return () => {
+      navigator.mediaDevices.removeEventListener(
+        "devicechange",
+        handleDeviceChange,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     if (!hasPreview) {
@@ -436,6 +600,15 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
   useEffect(() => {
     return () => {
+      stopDrawingLoop();
+      stopTimer();
+      recordingStreamRef.current?.getTracks().forEach((track) => {
+        track.stop();
+      });
+      targetCanvasSizeRef.current = null;
+      recordingConfigRef.current = null;
+      cleanupAudioMix();
+      releasePreviewStreams();
       recordingsRef.current.forEach((recordingItem) => {
         URL.revokeObjectURL(recordingItem.url);
       });
@@ -491,35 +664,69 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       event.clientY - previewRect.top - pipPositionRef.current.y;
   };
 
+  const startPreview = async (): Promise<void> => {
+    if (recording || loading || previewLoading || hasPreview) return;
+    setPreviewLoading(true);
+
+    try {
+      await ensurePreviewStreams();
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const selectMicrophone = async (deviceId: string): Promise<void> => {
+    if (recording || loading || previewLoading || switchingScreen) return;
+    if (deviceId === selectedMicrophoneId) return;
+
+    setSelectedMicrophoneId(deviceId);
+    if (!hasPreview) return;
+
+    const nextCameraStream = await requestCameraStream(deviceId);
+    if (!nextCameraStream) return;
+
+    cameraStreamRef.current?.getTracks().forEach((track) => {
+      track.stop();
+    });
+    cameraStreamRef.current = nextCameraStream;
+
+    const cameraVideo = cameraVideoRef.current;
+    if (cameraVideo) {
+      cameraVideo.srcObject = nextCameraStream;
+      void cameraVideo.play().catch(() => undefined);
+    }
+  };
+
   const startRecording = async (): Promise<void> => {
-    if (recording || loading) return;
+    if (recording || loading || previewLoading) return;
     setLoading(true);
 
-    const streams = await requestPermissions();
+    const streams = await ensurePreviewStreams();
     if (!streams) {
       setLoading(false);
       return;
     }
 
     try {
-      const screenTrack = streams.screenStream.getVideoTracks()[0];
-      const settings = screenTrack?.getSettings();
+      const outputSize = getResolutionDimensions(resolution);
       const canvas = ensureRecordingCanvas();
-      if (settings?.width && settings?.height) {
-        canvas.width = settings.width;
-        canvas.height = settings.height;
-      } else if (canvas.width === 0 || canvas.height === 0) {
-        canvas.width = 1280;
-        canvas.height = 720;
-      }
+      canvas.width = outputSize.width;
+      canvas.height = outputSize.height;
+      targetCanvasSizeRef.current = outputSize;
+      recordingConfigRef.current = {
+        width: outputSize.width,
+        height: outputSize.height,
+        fps,
+      };
+      setVideoStats({
+        width: outputSize.width,
+        height: outputSize.height,
+        fps,
+      });
 
       startDrawingLoop();
 
-      const targetFps = Math.max(
-        15,
-        Math.min(60, settings?.frameRate ?? 30),
-      );
-      const canvasStream = canvas.captureStream(targetFps);
+      const canvasStream = canvas.captureStream(fps);
       const audioDestination = setupAudioMix(
         streams.screenStream,
         streams.cameraStream,
@@ -538,9 +745,14 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
         "video/webm",
       ].find((mimeType) => MediaRecorder.isTypeSupported(mimeType));
 
-      mediaRecorder.current = supportedMimeType
-        ? new MediaRecorder(canvasStream, { mimeType: supportedMimeType })
-        : new MediaRecorder(canvasStream);
+      const recorderOptions: MediaRecorderOptions = {
+        videoBitsPerSecond: bitrate,
+      };
+      if (supportedMimeType) {
+        recorderOptions.mimeType = supportedMimeType;
+      }
+
+      mediaRecorder.current = new MediaRecorder(canvasStream, recorderOptions);
 
       const recordingMimeType = mediaRecorder.current.mimeType || "video/webm";
 
@@ -555,6 +767,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
         const blob = new Blob(chunks.current, { type: recordingMimeType });
         const url = URL.createObjectURL(blob);
         const durationMs = accumulatedMsRef.current;
+        const currentConfig = recordingConfigRef.current;
 
         setRecordings((prev) => [
           {
@@ -563,9 +776,9 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
             size: blob.size,
             createdAt: Date.now(),
             durationMs,
-            width: videoStats.width,
-            height: videoStats.height,
-            fps: videoStats.fps,
+            width: currentConfig?.width ?? outputSize.width,
+            height: currentConfig?.height ?? outputSize.height,
+            fps: currentConfig?.fps ?? fps,
           },
           ...prev,
         ]);
@@ -573,6 +786,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
         chunks.current = [];
       };
 
+      chunks.current = [];
       mediaRecorder.current.start(1000);
       setBytesRecorded(0);
       setElapsedMs(0);
@@ -583,6 +797,14 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       setRecording(true);
     } catch (error) {
       console.error("Error starting recording:", error);
+      stopDrawingLoop();
+      recordingStreamRef.current?.getTracks().forEach((track) => {
+        track.stop();
+      });
+      recordingStreamRef.current = null;
+      targetCanvasSizeRef.current = null;
+      recordingConfigRef.current = null;
+      cleanupAudioMix();
     } finally {
       setLoading(false);
     }
@@ -628,13 +850,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
       screenStreamRef.current = nextScreenStream;
 
-      const screenTrack = nextScreenStream.getVideoTracks()[0];
-      const settings = screenTrack?.getSettings();
-      setVideoStats({
-        width: settings?.width,
-        height: settings?.height,
-        fps: settings?.frameRate,
-      });
+      updateVideoStatsFromStream(nextScreenStream);
 
       const screenVideo = screenVideoRef.current;
       if (screenVideo) {
@@ -668,18 +884,26 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     });
     recordingStreamRef.current = null;
     recordingCanvasRef.current = null;
+    targetCanvasSizeRef.current = null;
+    recordingConfigRef.current = null;
     cleanupAudioMix();
 
-    screenStreamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-    cameraStreamRef.current?.getTracks().forEach((track) => {
-      track.stop();
-    });
-    screenStreamRef.current = null;
-    cameraStreamRef.current = null;
+    releasePreviewStreams();
     setHasPreview(false);
+    setVideoStats({});
     setPipPosition({ x: 16, y: 16 });
+  };
+
+  const deleteRecording = (recordingId: string): void => {
+    setRecordings((prev) => {
+      const recordingToDelete = prev.find(
+        (recordingItem) => recordingItem.id === recordingId,
+      );
+      if (recordingToDelete) {
+        URL.revokeObjectURL(recordingToDelete.url);
+      }
+      return prev.filter((recordingItem) => recordingItem.id !== recordingId);
+    });
   };
 
   const value: RecordingContextValue = {
@@ -687,10 +911,22 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       recording,
       paused,
       loading,
+      previewLoading,
       switchingScreen,
+      resolution,
+      fps,
+      bitrate,
+      microphones,
+      selectedMicrophoneId,
       elapsedMs,
       bytesRecorded,
       recordings,
+      setResolution,
+      setFps,
+      setBitrate,
+      selectMicrophone,
+      deleteRecording,
+      startPreview,
       startRecording,
       pauseRecording,
       resumeRecording,

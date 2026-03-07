@@ -19,7 +19,7 @@ export default function Sobre() {
           </h1>
           <p className="mt-4 text-base text-slate-300 sm:text-lg">
             Esta página explica a finalidade do app e o fluxo básico de uso para
-            gravar tela + câmera, acompanhar estatísticas e baixar o resultado.
+            gravar tela + câmera, configurar qualidade e baixar o resultado.
           </p>
         </header>
 
@@ -35,24 +35,49 @@ export default function Sobre() {
         <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
           <h2 className="text-lg font-semibold">Fluxo de uso</h2>
           <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-600">
-            <li>Toque em “Iniciar” e permita acesso à tela e câmera.</li>
+            <li>
+              Escolha microfone, resolução, FPS e bitrate no painel de
+              configurações.
+            </li>
+            <li>
+              Clique em “Preview” para abrir a câmera e a tela compartilhada
+              antes de gravar.
+            </li>
             <li>
               Confira o preview: a tela fica como vídeo principal e a câmera em
               um “picture-in-picture” (arraste para reposicionar).
             </li>
             <li>
-              Acompanhe estatísticas (tempo, tamanho, resolução e FPS) em tempo
-              real.
+              Inicie a gravação e acompanhe estatísticas (tempo, tamanho,
+              resolução e FPS) em tempo real.
             </li>
             <li>
-              Use “Pausar” e “Retomar” quando precisar. Ao parar, a gravação é
-              finalizada.
+              Durante a gravação você pode usar “Pausar”, “Retomar” e “Trocar
+              tela”.
             </li>
             <li>
               O vídeo aparece na lista de gravações com prévia e botão de
               download (formato WebM).
             </li>
           </ol>
+        </section>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
+          <h2 className="text-lg font-semibold">Novas funcionalidades</h2>
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-slate-600">
+            <li>
+              Seleção de microfone por dropdown, com atualização automática
+              quando dispositivos mudam.
+            </li>
+            <li>
+              Configuração de qualidade antes de gravar: 720p/1080p, 30/60 FPS
+              e bitrate (2.5, 5 e 8 Mbps).
+            </li>
+            <li>
+              Botão “Preview” dedicado para validar enquadramento e áudio antes
+              de iniciar.
+            </li>
+          </ul>
         </section>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
@@ -65,6 +90,10 @@ export default function Sobre() {
             <li>
               Você sempre pode baixar o arquivo gerado direto na lista de
               gravações.
+            </li>
+            <li>
+              A disponibilidade de resolução, FPS e microfones depende do
+              navegador e do sistema operacional.
             </li>
           </ul>
         </section>
