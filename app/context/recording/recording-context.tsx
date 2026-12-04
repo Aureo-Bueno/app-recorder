@@ -42,6 +42,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
   const [recordings, setRecordings] = useState<RecordingItem[]>([]);
   const [videoStats, setVideoStats] = useState<VideoStats>({});
   const [hasPreview, setHasPreview] = useState<boolean>(false);
+  const [hasCamera, setHasCamera] = useState<boolean>(false);
   const [pipPosition, setPipPosition] = useState<PipPosition>({
     x: 16,
     y: 16,
@@ -247,10 +248,10 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
   const setupAudioMix = (
     screenStream: MediaStream,
-    cameraStream: MediaStream,
+    cameraStream: MediaStream | null,
   ): MediaStreamAudioDestinationNode | null => {
     const hasScreenAudio = screenStream.getAudioTracks().length > 0;
-    const hasCameraAudio = cameraStream.getAudioTracks().length > 0;
+    const hasCameraAudio = (cameraStream?.getAudioTracks().length ?? 0) > 0;
     if (!hasScreenAudio && !hasCameraAudio) return null;
 
     const audioContext = new AudioContext();
@@ -268,7 +269,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       screenAudioSourceRef.current = source;
     }
 
-    if (hasCameraAudio) {
+    if (hasCameraAudio && cameraStream) {
       const source = audioContext.createMediaStreamSource(cameraStream);
       source.connect(destination);
       cameraAudioSourceRef.current = source;
@@ -472,19 +473,60 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
         );
         void listAvailableMicrophones();
         return stream;
-      } catch (fallbackError) {
-        console.error("Error requesting camera permissions:", fallbackError);
-        return null;
+      } catch {
+        // Camera video unavailable; try microphone audio only before falling back to screen-only.
       }
+
+      try {
+        const audioOnlyStream = await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: audioConstraints,
+        });
+        console.warn(
+          "Camera device unavailable. Continuing with microphone audio and screen video.",
+        );
+        void listAvailableMicrophones();
+        return audioOnlyStream;
+      } catch {
+        if (microphoneId) {
+          try {
+            const fallbackAudioStream =
+              await navigator.mediaDevices.getUserMedia({
+                video: false,
+                audio: {
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                },
+              });
+            setSelectedMicrophoneId("");
+            console.warn(
+              "Camera and selected microphone unavailable. Continuing with default microphone audio.",
+            );
+            void listAvailableMicrophones();
+            return fallbackAudioStream;
+          } catch {
+            // Continue to screen-only fallback.
+          }
+        }
+      }
+
+      console.warn(
+        "Camera and microphone unavailable. Continuing with screen capture only.",
+        error,
+      );
+      return null;
     }
   };
 
   const ensurePreviewStreams = async (): Promise<{
     screenStream: MediaStream;
-    cameraStream: MediaStream;
+    cameraStream: MediaStream | null;
   } | null> => {
-    if (screenStreamRef.current && cameraStreamRef.current) {
+    if (screenStreamRef.current) {
       setHasPreview(true);
+      setHasCamera(
+        (cameraStreamRef.current?.getVideoTracks().length ?? 0) > 0,
+      );
       updateVideoStatsFromStream(screenStreamRef.current);
       return {
         screenStream: screenStreamRef.current,
@@ -498,15 +540,10 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     if (!screenStream) return null;
 
     const cameraStream = await requestCameraStream();
-    if (!cameraStream) {
-      screenStream.getTracks().forEach((track) => {
-        track.stop();
-      });
-      return null;
-    }
 
     screenStreamRef.current = screenStream;
     cameraStreamRef.current = cameraStream;
+    setHasCamera((cameraStream?.getVideoTracks().length ?? 0) > 0);
     setHasPreview(true);
     updateVideoStatsFromStream(screenStream);
 
@@ -524,7 +561,11 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       void screenVideo.play().catch(() => undefined);
     }
 
-    if (cameraVideo && cameraStreamRef.current) {
+    if (
+      cameraVideo &&
+      cameraStreamRef.current &&
+      cameraStreamRef.current.getVideoTracks().length > 0
+    ) {
       cameraVideo.srcObject = cameraStreamRef.current;
       void cameraVideo.play().catch(() => undefined);
     }
@@ -694,9 +735,10 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       track.stop();
     });
     cameraStreamRef.current = nextCameraStream;
+    setHasCamera(nextCameraStream.getVideoTracks().length > 0);
 
     const cameraVideo = cameraVideoRef.current;
-    if (cameraVideo) {
+    if (cameraVideo && nextCameraStream.getVideoTracks().length > 0) {
       cameraVideo.srcObject = nextCameraStream;
       void cameraVideo.play().catch(() => undefined);
     }
@@ -744,11 +786,21 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
       recordingStreamRef.current = canvasStream;
 
-      const supportedMimeType = [
-        "video/webm;codecs=vp9,opus",
-        "video/webm;codecs=vp8,opus",
-        "video/webm",
-      ].find((mimeType) => MediaRecorder.isTypeSupported(mimeType));
+      const hasAudioTracks = canvasStream.getAudioTracks().length > 0;
+      const candidateMimeTypes = hasAudioTracks
+        ? [
+            "video/webm;codecs=vp9,opus",
+            "video/webm;codecs=vp8,opus",
+            "video/webm",
+          ]
+        : [
+            "video/webm;codecs=vp9",
+            "video/webm;codecs=vp8",
+            "video/webm",
+          ];
+      const supportedMimeType = candidateMimeTypes.find((mimeType) =>
+        MediaRecorder.isTypeSupported(mimeType),
+      );
 
       const recorderOptions: MediaRecorderOptions = {
         videoBitsPerSecond: bitrate,
@@ -897,6 +949,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
 
     releasePreviewStreams();
     setHasPreview(false);
+    setHasCamera(false);
     setVideoStats({});
     setPipPosition({ x: 16, y: 16 });
   };
@@ -1004,6 +1057,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     },
     media: {
       hasPreview,
+      hasCamera,
       videoStats,
       screenVideoRef,
       cameraVideoRef,

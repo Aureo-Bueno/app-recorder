@@ -68,6 +68,7 @@ type RecorderGroup = {
 
 type MediaGroup = {
   hasPreview: boolean;
+  hasCamera: boolean;
   videoStats: VideoStats;
   screenVideoRef: RefObject<HTMLVideoElement | null>;
   cameraVideoRef: RefObject<HTMLVideoElement | null>;

@@ -6,7 +6,7 @@ import { Recordings } from "./recordings";
 
 export const WelcomeContent = () => {
   const { media, preview } = useRecording();
-  const { hasPreview, screenVideoRef, cameraVideoRef } = media;
+  const { hasPreview, hasCamera, screenVideoRef, cameraVideoRef } = media;
   const { pipPosition, previewRef, pipRef, onPipPointerDown } = preview;
 
   return (
@@ -46,7 +46,7 @@ export const WelcomeContent = () => {
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-lg font-bold">Preview ao vivo</h3>
               <span className="rounded-full border border-emerald-300/50 bg-emerald-300/10 px-3 py-1 text-xs font-semibold text-emerald-200">
-                Câmera + Tela
+                {hasCamera ? "Câmera + Tela" : "Somente Tela"}
               </span>
             </div>
             <div
@@ -59,21 +59,23 @@ export const WelcomeContent = () => {
                 muted
                 playsInline
               />
-              <div
-                ref={pipRef}
-                className="absolute left-0 top-0 cursor-move touch-none"
-                style={{
-                  transform: `translate(${pipPosition.x}px, ${pipPosition.y}px)`,
-                }}
-                onPointerDown={onPipPointerDown}
-              >
-                <video
-                  ref={cameraVideoRef}
-                  className="aspect-video w-36 rounded-lg border border-white/50 bg-black shadow-lg sm:w-44"
-                  muted
-                  playsInline
-                />
-              </div>
+              {hasCamera && (
+                <div
+                  ref={pipRef}
+                  className="absolute left-0 top-0 cursor-move touch-none"
+                  style={{
+                    transform: `translate(${pipPosition.x}px, ${pipPosition.y}px)`,
+                  }}
+                  onPointerDown={onPipPointerDown}
+                >
+                  <video
+                    ref={cameraVideoRef}
+                    className="aspect-video w-36 rounded-lg border border-white/50 bg-black shadow-lg sm:w-44"
+                    muted
+                    playsInline
+                  />
+                </div>
+              )}
             </div>
           </section>
         )}
