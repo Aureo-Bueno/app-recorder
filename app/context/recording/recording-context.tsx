@@ -5,6 +5,11 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  completeRecording,
+  createRecording,
+  uploadToPresignedUrl,
+} from "../../lib/api";
 import type {
   MicrophoneOption,
   PipPosition,
@@ -768,22 +773,24 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
         const url = URL.createObjectURL(blob);
         const durationMs = accumulatedMsRef.current;
         const currentConfig = recordingConfigRef.current;
+        const newItem: RecordingItem = {
+          id: crypto.randomUUID(),
+          url,
+          blob,
+          mimeType: recordingMimeType,
+          size: blob.size,
+          createdAt: Date.now(),
+          durationMs,
+          width: currentConfig?.width ?? outputSize.width,
+          height: currentConfig?.height ?? outputSize.height,
+          fps: currentConfig?.fps ?? fps,
+          uploadStatus: "uploading",
+        };
 
-        setRecordings((prev) => [
-          {
-            id: crypto.randomUUID(),
-            url,
-            size: blob.size,
-            createdAt: Date.now(),
-            durationMs,
-            width: currentConfig?.width ?? outputSize.width,
-            height: currentConfig?.height ?? outputSize.height,
-            fps: currentConfig?.fps ?? fps,
-          },
-          ...prev,
-        ]);
+        setRecordings((prev) => [newItem, ...prev]);
         setBytesRecorded(blob.size);
         chunks.current = [];
+        void uploadRecordingItem(newItem);
       };
 
       chunks.current = [];
@@ -894,6 +901,67 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
     setPipPosition({ x: 16, y: 16 });
   };
 
+  const uploadRecordingItem = async (item: RecordingItem): Promise<void> => {
+    setRecordings((prev) =>
+      prev.map((rec) =>
+        rec.id === item.id
+          ? { ...rec, uploadStatus: "uploading", uploadError: undefined }
+          : rec,
+      ),
+    );
+
+    try {
+      const timestamp = new Date(item.createdAt)
+        .toISOString()
+        .replace(/[:.]/g, "-");
+      const created = await createRecording({
+        filename: `recording-${timestamp}.webm`,
+        contentType: item.mimeType || "video/webm",
+        sizeBytes: item.size,
+        durationMs: item.durationMs,
+        width: item.width,
+        height: item.height,
+        fps: item.fps ? Math.round(item.fps) : undefined,
+      });
+
+      await uploadToPresignedUrl(
+        created.uploadUrl,
+        item.blob,
+        item.mimeType || "video/webm",
+      );
+      await completeRecording(created.id);
+
+      setRecordings((prev) =>
+        prev.map((rec) =>
+          rec.id === item.id
+            ? {
+                ...rec,
+                uploadStatus: "queued",
+                remoteId: created.id,
+                uploadError: undefined,
+              }
+            : rec,
+        ),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Falha ao enviar gravação";
+      setRecordings((prev) =>
+        prev.map((rec) =>
+          rec.id === item.id
+            ? { ...rec, uploadStatus: "error", uploadError: message }
+            : rec,
+        ),
+      );
+    }
+  };
+
+  const retryUpload = async (recordingId: string): Promise<void> => {
+    const item = recordingsRef.current.find((rec) => rec.id === recordingId);
+    if (!item || item.uploadStatus === "uploading") return;
+    await uploadRecordingItem(item);
+  };
+
   const deleteRecording = (recordingId: string): void => {
     setRecordings((prev) => {
       const recordingToDelete = prev.find(
@@ -926,6 +994,7 @@ export const RecordingProvider = ({ children }: RecordingProviderProps) => {
       setBitrate,
       selectMicrophone,
       deleteRecording,
+      retryUpload,
       startPreview,
       startRecording,
       pauseRecording,

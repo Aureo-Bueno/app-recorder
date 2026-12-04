@@ -14,6 +14,15 @@ A modern, production-ready template for building full-stack React applications u
 - 🎉 TailwindCSS for styling
 - 📖 [React Router docs](https://reactrouter.com/)
 
+## Backend API (`api-recorder`)
+
+Este frontend integra-se ao serviço de backend **[`api-recorder`](https://github.com/Aureo-Bueno/api-recorder)** (Java 25 + Spring Boot 4.2 + S3/SQS LocalStack + FFmpeg + PostgreSQL):
+
+- **Repositório da API:** [https://github.com/Aureo-Bueno/api-recorder](https://github.com/Aureo-Bueno/api-recorder)
+- Ao finalizar uma gravação na tela inicial (`/`), o vídeo WebM é enviado automaticamente para o S3 via Presigned URL e enfileirado no SQS para transcodificação em MP4 (H.264) e geração de thumbnail.
+- Na tela **Meus vídeos gravados** (`/recordings`), é possível acompanhar o status do processamento em tempo real, assistir aos vídeos processados, baixar o arquivo MP4 e excluir gravações.
+- Configure a URL da API via variável `VITE_API_BASE_URL` (padrão `http://localhost:8080/api`, veja `.env.example`).
+
 ## Getting Started
 
 ### Installation

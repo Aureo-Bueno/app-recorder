@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import {
   isRouteErrorResponse,
   Links,
@@ -20,8 +21,9 @@ export function loader({ request }: Route.LoaderArgs) {
   }
 
   const url = new URL(request.url);
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
   const localHosts = new Set(["localhost", "127.0.0.1", "::1"]);
-  if (localHosts.has(url.hostname)) {
+  if (localHosts.has(hostname) || hostname.endsWith(".localhost") || isIP(hostname)) {
     return null;
   }
 

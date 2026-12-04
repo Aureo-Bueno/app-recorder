@@ -20,12 +20,20 @@ export const WelcomeContent = () => {
             Grave sua tela e câmera ao mesmo tempo, acompanhe as estatísticas
             em tempo real e gerencie suas gravações em um só lugar.
           </p>
-          <Link
-            to="/about"
-            className="mt-5 inline-flex items-center justify-center rounded-full border border-slate-300/80 bg-white px-5 py-2 text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-50"
-          >
-            Como funciona
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/recordings"
+              className="inline-flex items-center justify-center rounded-full bg-blue-500 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-blue-400"
+            >
+              Meus vídeos gravados
+            </Link>
+            <Link
+              to="/about"
+              className="inline-flex items-center justify-center rounded-full border border-slate-300/80 bg-white px-5 py-2 text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-50"
+            >
+              Como funciona
+            </Link>
+          </div>
         </header>
 
         <section className="rounded-3xl border border-blue-800/70 bg-blue-900/40 px-4 py-5 shadow-lg shadow-black/15 sm:px-6">

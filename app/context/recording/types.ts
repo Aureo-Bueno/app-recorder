@@ -1,14 +1,21 @@
 import type { PointerEvent, ReactNode, RefObject } from "react";
 
+type UploadStatus = "uploading" | "queued" | "error";
+
 type RecordingItem = {
   id: string;
   url: string;
+  blob: Blob;
+  mimeType: string;
   size: number;
   createdAt: number;
   durationMs: number;
   width?: number;
   height?: number;
   fps?: number;
+  uploadStatus: UploadStatus;
+  remoteId?: string;
+  uploadError?: string;
 };
 
 type VideoStats = {
@@ -50,6 +57,7 @@ type RecorderGroup = {
   setBitrate: (bitrate: RecordingBitrate) => void;
   selectMicrophone: (deviceId: string) => Promise<void>;
   deleteRecording: (recordingId: string) => void;
+  retryUpload: (recordingId: string) => Promise<void>;
   startPreview: () => Promise<void>;
   startRecording: () => Promise<void>;
   pauseRecording: () => void;
@@ -100,6 +108,7 @@ export type {
   RecordingContextValue,
   RecordingItem,
   RecordingProviderProps,
+  UploadStatus,
   UtilsGroup,
   VideoStats,
 };

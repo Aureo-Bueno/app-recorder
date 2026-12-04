@@ -12,6 +12,7 @@ export type {
   RecordingContextValue,
   RecordingItem,
   RecordingProviderProps,
+  UploadStatus,
   UtilsGroup,
   VideoStats,
 } from "./types";
